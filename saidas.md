@@ -287,11 +287,216 @@ Consultas versionadas em `sql/qualidade_reconciliacao.sql` e validador em `src/q
 | POL-011 | `POL-011_codigo_conduta.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
 | **Total** | **12 documentos** | **11 vigentes / 1 revogada** | **46** | **46** | **0** | **100% reconciliado (12/12 docs e 46/46 seções)** |
 
-**Nota de reconciliação:** Os cabeçalhos administrativos no topo de cada arquivo Markdown (`# <doc_id> <titulo>` e a linha de metadados de empresa/área/vigência/versão) não constituem seções de conteúdo (`## `) e são descartados propositalmente na geração de `chunks`, pois já estão estruturados na tabela `documentos`. Por isso a contagem de 46 seções na `raw` coincide exatamente com os 46 registros na `trusted`.
-
 ## Parte 4: Assistente no Bedrock
 
-(pendente)
+### Configuração da Execução na Nuvem
+- **Leitura dos dados:** direta do Amazon S3 (`s3://air-fellowship-d1-eliandro/raw/metadados.csv` e os 12 arquivos `.md` em `raw/`).
+- **Função `buscar()`:** mantida inalterada.
+- **Modelo do Amazon Bedrock:** `amazon.nova-micro-v1:0` (Um dos modelos mais baratos disponibilizado pela própria Amazon) na região `us-east-1` (API `converse`, `temperature = 0.0`, `maxTokens = 200`).
+- **Tarifas de referência (us-east-1, On-Demand):** USD 0.000035 por 1.000 tokens de entrada e USD 0.000140 por 1.000 tokens de saída.
+- **Código versionado:** `src/assistente.py`.
+
+### Saída das 10 Perguntas — Versão Extrativa vs Versão Gerada (Bedrock)
+
+#### P01 — Versão Extrativa
+```text
+PERGUNTA: Com quantos dias de antecedência devo solicitar minhas férias?
+RESPOSTA: A solicitação é feita no portal de Pessoas e Cultura com antecedência mínima de 30 dias em relação ao início das férias. O gestor direto aprova ou recusa em até 5 dias úteis.
+FONTE: POL-002 | Política de Férias | Seção: Como solicitar
+SCORE: 0.41
+STATUS: encontrado
+```
+
+#### P01 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Com quantos dias de antecedência devo solicitar minhas férias?
+RESPOSTA: Deve solicitar suas férias com antecedência mínima de 30 dias em relação ao início das férias.
+FONTE: POL-002 | Política de Férias | Seção: Como solicitar
+SCORE: 0.41
+STATUS: encontrado
+```
+
+#### P02 — Versão Extrativa
+```text
+PERGUNTA: Quantos dias por semana posso trabalhar de forma remota?
+RESPOSTA: O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira.
+FONTE: POL-005 | Política de Trabalho Híbrido (versão 2) | Seção: Regra de trabalho remoto
+SCORE: 0.53
+STATUS: encontrado
+```
+
+#### P02 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Quantos dias por semana posso trabalhar de forma remota?
+RESPOSTA: O colaborador pode trabalhar de forma remota em até 3 dias por semana.
+FONTE: POL-005 | Política de Trabalho Híbrido (versão 2) | Seção: Regra de trabalho remoto
+SCORE: 0.53
+STATUS: encontrado
+```
+
+#### P03 — Versão Extrativa
+```text
+PERGUNTA: Qual é o valor do vale-refeição por dia?
+RESPOSTA: O valor do vale-refeição é de 40 reais por dia útil trabalhado. O crédito é feito no primeiro dia útil de cada mês.
+FONTE: POL-003 | Política de Benefícios | Seção: Vale-refeição
+SCORE: 0.56
+STATUS: encontrado
+```
+
+#### P03 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Qual é o valor do vale-refeição por dia?
+RESPOSTA: O valor do vale-refeição é de 40 reais por dia útil trabalhado.
+FONTE: POL-003 | Política de Benefícios | Seção: Vale-refeição
+SCORE: 0.56
+STATUS: encontrado
+```
+
+#### P04 — Versão Extrativa
+```text
+PERGUNTA: Qual é o prazo para enviar uma nota fiscal de reembolso?
+RESPOSTA: A nota fiscal deve ser enviada no portal Financeiro em até 15 dias corridos após a data da despesa. Notas enviadas fora do prazo não são reembolsadas.
+FONTE: POL-006 | Política de Reembolso de Despesas | Seção: Prazo para envio
+SCORE: 0.31
+STATUS: encontrado
+```
+
+#### P04 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Qual é o prazo para enviar uma nota fiscal de reembolso?
+RESPOSTA: O prazo para enviar uma nota fiscal de reembolso é de até 15 dias corridos após a data da despesa. Notas enviadas fora do prazo não são reembolsadas.
+FONTE: POL-006 | Política de Reembolso de Despesas | Seção: Prazo para envio
+SCORE: 0.31
+STATUS: encontrado
+```
+
+#### P05 — Versão Extrativa
+```text
+PERGUNTA: Qual é o tamanho mínimo da senha corporativa?
+RESPOSTA: As senhas devem ter no mínimo 12 caracteres, com letras, números e símbolos. A troca de senha é obrigatória a cada 180 dias.
+FONTE: POL-009 | Política de Segurança da Informação | Seção: Senhas
+SCORE: 0.33
+STATUS: encontrado
+```
+
+#### P05 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Qual é o tamanho mínimo da senha corporativa?
+RESPOSTA: O tamanho mínimo da senha corporativa é de 12 caracteres, contendo letras, números e símbolos.
+FONTE: POL-009 | Política de Segurança da Informação | Seção: Senhas
+SCORE: 0.33
+STATUS: encontrado
+```
+
+#### P06 — Versão Extrativa
+```text
+PERGUNTA: Em quais meses acontece a avaliação de desempenho?
+RESPOSTA: A avaliação de desempenho ocorre duas vezes por ano, nos meses de junho e dezembro.
+FONTE: POL-007 | Política de Avaliação de Desempenho | Seção: Ciclo
+SCORE: 0.50
+STATUS: encontrado
+```
+
+#### P06 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Em quais meses acontece a avaliação de desempenho?
+RESPOSTA: A avaliação de desempenho ocorre nos meses de junho e dezembro.
+FONTE: POL-007 | Política de Avaliação de Desempenho | Seção: Ciclo
+SCORE: 0.50
+STATUS: encontrado
+```
+
+#### P07 — Versão Extrativa
+```text
+PERGUNTA: Em quantos dias devo devolver o notebook após o desligamento?
+RESPOSTA: O colaborador deve devolver notebook, monitor, cadeira e crachá em até 5 dias úteis após o último dia de trabalho. A devolução é agendada com o time de TI.
+FONTE: POL-008 | Política de Desligamento | Seção: Devolução de equipamentos
+SCORE: 0.39
+STATUS: encontrado
+```
+
+#### P07 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Em quantos dias devo devolver o notebook após o desligamento?
+RESPOSTA: O colaborador deve devolver o notebook em até 5 dias úteis após o último dia de trabalho.
+FONTE: POL-008 | Política de Desligamento | Seção: Devolução de equipamentos
+SCORE: 0.39
+STATUS: encontrado
+```
+
+#### P08 — Versão Extrativa
+```text
+PERGUNTA: Posso colocar dados de clientes em uma ferramenta de inteligência artificial externa?
+RESPOSTA: É proibido inserir dados de clientes, dados pessoais ou código-fonte proprietário em ferramentas de inteligência artificial externas sem aprovação prévia da área de Segurança da Informação. O pedido de aprovação é feito por chamado no portal de TI.
+FONTE: POL-009 | Política de Segurança da Informação | Seção: Uso de ferramentas de inteligência artificial externas
+SCORE: 0.47
+STATUS: encontrado
+```
+
+#### P08 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Posso colocar dados de clientes em uma ferramenta de inteligência artificial externa?
+RESPOSTA: Não é permitido inserir dados de clientes, dados pessoais ou código-fonte proprietário em ferramentas de inteligência artificial externas sem aprovação prévia da área de Segurança da Informação. O pedido de aprovação deve ser feito por chamado no portal de TI.
+FONTE: POL-009 | Política de Segurança da Informação | Seção: Uso de ferramentas de inteligência artificial externas
+SCORE: 0.47
+STATUS: encontrado
+```
+
+#### P09 — Versão Extrativa
+```text
+PERGUNTA: Qual é o orçamento anual de treinamento por colaborador?
+RESPOSTA: Cada colaborador tem um orçamento anual de 2000 reais para treinamentos. O saldo não utilizado não é transferido para o ano seguinte.
+FONTE: POL-010 | Política de Treinamento e Desenvolvimento | Seção: Orçamento
+SCORE: 0.32
+STATUS: encontrado
+```
+
+#### P09 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Qual é o orçamento anual de treinamento por colaborador?
+RESPOSTA: Cada colaborador tem um orçamento anual de 2000 reais para treinamentos. O saldo não utilizado não é transferido para o ano seguinte.
+FONTE: POL-010 | Política de Treinamento e Desenvolvimento | Seção: Orçamento
+SCORE: 0.32
+STATUS: encontrado
+```
+
+#### P10 — Versão Extrativa
+```text
+PERGUNTA: Qual é a política de estacionamento da empresa?
+RESPOSTA: Não encontrei essa informação nas políticas vigentes
+FONTE: nenhuma
+SCORE: 0.27
+STATUS: nao_encontrado
+```
+
+#### P10 — Versão Gerada (Bedrock)
+```text
+PERGUNTA: Qual é a política de estacionamento da empresa?
+RESPOSTA: Não encontrei essa informação nas políticas vigentes
+FONTE: nenhuma
+SCORE: 0.27
+STATUS: nao_encontrado
+```
+
+### Tabela Comparativa por Pergunta (Fidelidade, Latência e Custo)
+
+| Pergunta | Fonte (`buscar()`) | Score | Status | Fidelidade ao documento (gerada) | Latência extrativa (ms) | Latência gerada (ms) | Tokens (in / out) | Custo gerado (USD) |
+| :--- | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: |
+| P01 | POL-002 (Como solicitar) | 0.41 | `encontrado` | Fiel ao prazo (30 dias), mas omitiu o canal (portal de Pessoas e Cultura) e prazo de aprovação (5 dias úteis) | 2.87 | 968.35 | 164 / 24 | 0.00000910 |
+| P02 | POL-005 (Regra de trabalho remoto) | 0.53 | `encontrado` | Fiel ao limite (até 3 dias/semana), mas omitiu os dias presenciais obrigatórios (terça e quinta-feira) | 2.14 | 501.59 | 146 / 16 | 0.00000735 |
+| P03 | POL-003 (Vale-refeição) | 0.56 | `encontrado` | Fiel ao valor (40 reais/dia útil), omitiu a data do crédito (primeiro dia útil do mês) | 2.85 | 413.27 | 147 / 20 | 0.00000795 |
+| P04 | POL-006 (Prazo para envio) | 0.31 | `encontrado` | Fiel ao prazo (15 dias corridos) e à regra de perda do reembolso, omitiu o canal (portal Financeiro) | 2.11 | 506.80 | 157 / 41 | 0.00001124 |
+| P05 | POL-009 (Senhas) | 0.33 | `encontrado` | Fiel ao mínimo (12 caracteres + letras, números e símbolos), omitiu a troca a cada 180 dias | 2.09 | 506.97 | 151 / 24 | 0.00000865 |
+| P06 | POL-007 (Ciclo) | 0.50 | `encontrado` | Fiel e completa para a pergunta (junho e dezembro) | 2.06 | 382.65 | 131 / 13 | 0.00000641 |
+| P07 | POL-008 (Devolução de equipamentos) | 0.39 | `encontrado` | Fiel ao prazo (5 dias úteis), mas omitiu outros itens (monitor, cadeira e crachá) e agendamento com TI | 2.74 | 428.36 | 157 / 20 | 0.00000830 |
+| P08 | POL-009 (Uso de ferramentas de IA externas) | 0.47 | `encontrado` | Fiel e completa (proibição, exceção por aprovação prévia e chamado no portal de TI) | 3.11 | 412.26 | 174 / 57 | 0.00001407 |
+| P09 | POL-010 (Orçamento) | 0.32 | `encontrado` | Fiel e completa (2000 reais/ano e saldo não cumulativo) | 2.10 | 397.07 | 146 / 32 | 0.00000959 |
+| P10 | nenhuma | 0.27 | `nao_encontrado` | Correto: bloqueada pelo threshold (0.27 < 0.30) sem chamar o Bedrock | 2.14 | 2.25 | 0 / 0 | 0.00000000 |
+| **Total / Média** | **9 encontradas / 1 não encontrada** | - | - | **0 alucinações; omissão de contexto operacional em P01, P02, P03, P04, P05 e P07** | **2.42 ms (média)** | **501.92 ms (média P01-P09)** | **1373 / 247** | **0.00008264** |
+
+### Confirmação da Pergunta P10 e Regra de Vigência
+- **P10 (estacionamento):** permaneceu com `STATUS: nao_encontrado`, `FONTE: nenhuma`, `SCORE: 0.27`, latência de `2.25 ms` e `0` tokens consumidos, comprovando que o modelo do Bedrock não foi acionado abaixo do threshold `0.30`.
+- **Regra de vigência (`POL-004`):** na `P02`, a fonte retornada permaneceu sendo a `POL-005` (vigente, `SCORE: 0.53`), mantendo a `POL-004` (revogada) fora do ranqueamento.
 
 ## Parte 5: Custo e operação
 
