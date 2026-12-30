@@ -222,7 +222,72 @@ O padrão principal de acesso da Horizonte Tech, tanto no assistente de pergunta
 
 ## Parte 3: Qualidade e reconciliação
 
-(pendente)
+### Verificações de Qualidade sobre a Zona `trusted/` (Athena + Validador Python)
+
+Consultas versionadas em `sql/qualidade_reconciliacao.sql` e validador em `src/qualidade_reconciliacao.py`.
+
+#### 1. Contagem de registros
+
+| Tabela | Esperado | Encontrado | Resultado |
+| :--- | :---: | :---: | :--- |
+| `documentos` | 12 | 12 | Aprovado |
+| `chunks` | 46 | 46 | Aprovado |
+
+#### 2. Valores nulos ou vazios (`NULL` ou `TRIM(col) = ''`)
+
+| Tabela | Colunas verificadas | Nulos/vazios encontrados | Resultado |
+| :--- | :--- | :---: | :--- |
+| `documentos` | `doc_id`, `titulo`, `area_responsavel`, `vigencia_inicio`, `versao`, `status`, `arquivo` | 0 em todas as 7 colunas | Aprovado |
+| `chunks` | `doc_id`, `secao`, `texto`, `status` | 0 em todas as 4 colunas | Aprovado |
+
+#### 3. Duplicidade
+
+| Verificação | Chave avaliada | Duplicados encontrados | Resultado |
+| :--- | :--- | :---: | :--- |
+| `documentos_duplicados` | `doc_id` | 0 | Aprovado |
+| `chunks_duplicados` | `(doc_id, secao)` | 0 | Aprovado |
+
+#### 4. Schema (colunas, tipos e domínio via `information_schema.columns`)
+
+| Tabela | Coluna | Tipo encontrado | Extra |
+| :--- | :--- | :--- | :--- |
+| `chunks` | `doc_id` | `varchar` | - |
+| `chunks` | `secao` | `varchar` | - |
+| `chunks` | `texto` | `varchar` | - |
+| `chunks` | `status` | `varchar` | `partition key` |
+| `documentos` | `doc_id` | `varchar` | - |
+| `documentos` | `titulo` | `varchar` | - |
+| `documentos` | `area_responsavel` | `varchar` | - |
+| `documentos` | `vigencia_inicio` | `varchar` | divergência de tipo (esperado: `date`) |
+| `documentos` | `versao` | `varchar` | - |
+| `documentos` | `status` | `varchar` | - |
+| `documentos` | `arquivo` | `varchar` | - |
+
+### Falha de Qualidade Detectada e Tratamento Aplicado
+- **Falha detectada:** Na verificação de schema (`information_schema.columns` e `src/qualidade_reconciliacao.py`), a coluna `vigencia_inicio` da tabela `documentos` foi armazenada e catalogada como `varchar` (`string`) em vez do tipo temporal `date`, pois o ETL leu `metadados.csv` com `dtype=string` para evitar coerção implícita de versão (`2.0`).
+- **Risco:** Consultas analíticas com ordenação ou comparação temporal ficariam dependentes de comparação lexicográfica de texto, sem garantia de que todas as datas respeitam o formato ISO `YYYY-MM-DD`.
+- **Tratamento aplicado e validado:** Adicionada validação explícita de conversão temporal via `TRY_CAST(vigencia_inicio AS DATE)` no Athena (`sql/qualidade_reconciliacao.sql`) e `pd.to_datetime(..., format="%Y-%m-%d", errors="coerce")` no validador Python (`src/qualidade_reconciliacao.py`), junto à verificação do domínio estrito de `status` (`vigente`, `revogada`).
+- **Resultado pós-tratamento (Athena):** `total_documentos = 12`, `datas_invalidas = 0`, `status_fora_dominio = 0` (estado: aprovado após tratamento).
+
+### Tabela de Reconciliação `raw` x `trusted`
+
+| doc_id | Arquivo (`raw/`) | Status | Seções na `raw` | Seções na `trusted` | Diferença | Explicação |
+| :--- | :--- | :--- | :---: | :---: | :---: | :--- |
+| FAQ-001 | `FAQ-001_perguntas_frequentes.md` | vigente | 6 | 6 | 0 | Reconciliado integralmente |
+| POL-001 | `POL-001_onboarding.md` | vigente | 3 | 3 | 0 | Reconciliado integralmente |
+| POL-002 | `POL-002_ferias.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| POL-003 | `POL-003_beneficios.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| POL-004 | `POL-004_home_office_v1_REVOGADA.md` | revogada | 3 | 3 | 0 | Reconciliado integralmente (partição `status=revogada`) |
+| POL-005 | `POL-005_trabalho_hibrido_v2.md` | vigente | 3 | 3 | 0 | Reconciliado integralmente |
+| POL-006 | `POL-006_reembolso.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| POL-007 | `POL-007_avaliacao_desempenho.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| POL-008 | `POL-008_desligamento.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| POL-009 | `POL-009_seguranca_informacao.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| POL-010 | `POL-010_treinamento.md` | vigente | 3 | 3 | 0 | Reconciliado integralmente |
+| POL-011 | `POL-011_codigo_conduta.md` | vigente | 4 | 4 | 0 | Reconciliado integralmente |
+| **Total** | **12 documentos** | **11 vigentes / 1 revogada** | **46** | **46** | **0** | **100% reconciliado (12/12 docs e 46/46 seções)** |
+
+**Nota de reconciliação:** Os cabeçalhos administrativos no topo de cada arquivo Markdown (`# <doc_id> <titulo>` e a linha de metadados de empresa/área/vigência/versão) não constituem seções de conteúdo (`## `) e são descartados propositalmente na geração de `chunks`, pois já estão estruturados na tabela `documentos`. Por isso a contagem de 46 seções na `raw` coincide exatamente com os 46 registros na `trusted`.
 
 ## Parte 4: Assistente no Bedrock
 
