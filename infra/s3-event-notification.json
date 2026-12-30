@@ -1,0 +1,15 @@
+{
+  "Bucket": "air-fellowship-d1-eliandro",
+  "EventNotificationName": "horizonte-raw-object-created",
+  "Events": [
+    "s3:ObjectCreated:*"
+  ],
+  "Filter": {
+    "Prefix": "raw/"
+  },
+  "Destination": {
+    "Type": "Lambda",
+    "FunctionName": "horizonte-ingestao-raw",
+    "Region": "us-east-1"
+  }
+}
