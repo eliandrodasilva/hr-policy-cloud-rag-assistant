@@ -84,7 +84,141 @@ REPORT RequestId: ce71f577-5c5e-4e77-bdc4-b8cc2493275a Duration: 231.12 ms Bille
 
 ## Parte 2: Catálogo e consultas
 
-(pendente)
+### Pipeline de Transformação (AWS Glue Python Shell) e Catálogo (Glue Data Catalog)
+- **Processamento ETL:** AWS Glue Python Shell, executado com a role mínima `horizonte-glue-role` (`infra/iam-glue-policy.json`). Script em `src/etl_trusted.py`.
+- **Arquivos Parquet gerados na zona `trusted/`:**
+  - `s3://air-fellowship-d1-eliandro/trusted/documentos/documentos.parquet` (12 registros)
+  - `s3://air-fellowship-d1-eliandro/trusted/chunks/status=vigente/chunks.parquet` (43 registros)
+  - `s3://air-fellowship-d1-eliandro/trusted/chunks/status=revogada/chunks.parquet` (3 registros)
+- **Catalogação:** Database `horizonte_tech_db` no AWS Glue Data Catalog, populado por 1 única execução sob demanda do crawler `horizonte-trusted-crawler` sobre `s3://air-fellowship-d1-eliandro/trusted/`.
+
+### Nomes das Tabelas e Esquemas (`DESCRIBE` no Athena)
+
+**Tabela `horizonte_tech_db.documentos`:**
+
+| Coluna | Tipo | Papel |
+| :--- | :--- | :--- |
+| `doc_id` | `string` | Coluna de dados |
+| `titulo` | `string` | Coluna de dados |
+| `area_responsavel` | `string` | Coluna de dados |
+| `vigencia_inicio` | `string` | Coluna de dados |
+| `versao` | `string` | Coluna de dados |
+| `status` | `string` | Coluna de dados |
+| `arquivo` | `string` | Coluna de dados |
+
+**Tabela `horizonte_tech_db.chunks`:**
+
+| Coluna | Tipo | Papel |
+| :--- | :--- | :--- |
+| `doc_id` | `string` | Coluna de dados |
+| `secao` | `string` | Coluna de dados |
+| `texto` | `string` | Coluna de dados |
+| `status` | `string` | Chave de partição (`Partition Information`) |
+
+### Consultas Executadas no Amazon Athena (v3)
+
+#### Consulta 1 — Contagem de seções por documento (`JOIN documentos` x `chunks`)
+- **Dados verificados:** `1.86 KB` | **Tempo de execução:** `2.231 s` | **Linhas retornadas:** `12`
+
+```sql
+SELECT
+    d.doc_id,
+    d.titulo,
+    d.status,
+    COUNT(c.secao) AS total_secoes
+FROM horizonte_tech_db.documentos d
+JOIN horizonte_tech_db.chunks c
+    ON d.doc_id = c.doc_id
+GROUP BY d.doc_id, d.titulo, d.status
+ORDER BY d.doc_id;
+```
+
+| doc_id | titulo | status | total_secoes |
+| :--- | :--- | :--- | :---: |
+| FAQ-001 | Perguntas Frequentes de Novos Colaboradores | vigente | 6 |
+| POL-001 | Política de Onboarding | vigente | 3 |
+| POL-002 | Política de Férias | vigente | 4 |
+| POL-003 | Política de Benefícios | vigente | 4 |
+| POL-004 | Política de Home Office (versão 1) | revogada | 3 |
+| POL-005 | Política de Trabalho Híbrido (versão 2) | vigente | 3 |
+| POL-006 | Política de Reembolso de Despesas | vigente | 4 |
+| POL-007 | Política de Avaliação de Desempenho | vigente | 4 |
+| POL-008 | Política de Desligamento | vigente | 4 |
+| POL-009 | Política de Segurança da Informação | vigente | 4 |
+| POL-010 | Política de Treinamento e Desenvolvimento | vigente | 3 |
+| POL-011 | Código de Conduta e Canal de Denúncias | vigente | 4 |
+
+#### Consulta 2 — Documentos e seções vigentes por área responsável (`JOIN`)
+- **Dados verificados:** `1.28 KB` | **Tempo de execução:** `690 ms` | **Linhas retornadas:** `4`
+
+```sql
+SELECT
+    d.area_responsavel,
+    COUNT(DISTINCT d.doc_id) AS total_documentos,
+    COUNT(c.secao) AS total_secoes
+FROM horizonte_tech_db.documentos d
+JOIN horizonte_tech_db.chunks c
+    ON d.doc_id = c.doc_id
+WHERE c.status = 'vigente'
+GROUP BY d.area_responsavel
+ORDER BY total_secoes DESC;
+```
+
+| area_responsavel | total_documentos | total_secoes |
+| :--- | :---: | :---: |
+| Pessoas e Cultura | 8 | 31 |
+| Segurança da Informação | 1 | 4 |
+| Compliance | 1 | 4 |
+| Financeiro | 1 | 4 |
+
+#### Consulta 3 — Busca de chunks por palavras-chave (`reembolso` ou `férias`)
+- **Dados verificados:** `5.53 KB` | **Tempo de execução:** `621 ms` | **Linhas retornadas:** `6`
+
+```sql
+SELECT
+    doc_id,
+    secao,
+    status
+FROM horizonte_tech_db.chunks
+WHERE LOWER(texto) LIKE '%reembolso%'
+   OR LOWER(texto) LIKE '%férias%'
+ORDER BY doc_id, secao;
+```
+
+| doc_id | secao | status |
+| :--- | :--- | :--- |
+| POL-002 | Como solicitar | vigente |
+| POL-002 | Direito a férias | vigente |
+| POL-002 | Fracionamento | vigente |
+| POL-002 | Venda de dias | vigente |
+| POL-006 | Pagamento | vigente |
+| POL-010 | Certificações | vigente |
+
+### Experimento de Particionamento (Com e Sem Filtro `status`)
+
+**Consulta sem filtro de partição:**
+```sql
+SELECT doc_id, secao, texto
+FROM horizonte_tech_db.chunks
+ORDER BY doc_id, secao;
+```
+
+**Consulta com filtro de partição:**
+```sql
+SELECT doc_id, secao, texto
+FROM horizonte_tech_db.chunks
+WHERE status = 'vigente'
+ORDER BY doc_id, secao;
+```
+
+| Cenário | Linhas retornadas | Dados verificados (Athena) | Tempo de execução |
+| :--- | :---: | :---: | :---: |
+| Sem filtro de partição | 46 | 5.74 KB | 659 ms |
+| Com filtro `WHERE status = 'vigente'` | 43 | 4.95 KB | 576 ms |
+| Diferença (economia medida) | -3 linhas (POL-004 ignorada) | -0.79 KB (-13,8%) | -83 ms (-12,6%) |
+
+**Justificativa da coluna de partição pelo padrão de consulta:**
+O padrão principal de acesso da Horizonte Tech, tanto no assistente de perguntas e respostas quanto em relatórios operacionais, consulta exclusivamente políticas **vigentes** (`status = 'vigente'`), excluindo documentos revogados como a `POL-004`. Particionar `chunks` por `status` permite ao Athena aplicar *partition pruning* (poda de partição), ignorando completamente os objetos em `trusted/chunks/status=revogada/`. Mesmo no corpus reduzido de 12 documentos, a poda já reduziu os dados varridos em 13,8% (de 5.74 KB para 4.95 KB), em produção, à medida que versões históricas revogadas se acumulam ao longo dos anos, essa escolha evita crescimento linear do custo de varredura no Athena.
 
 ## Parte 3: Qualidade e reconciliação
 
