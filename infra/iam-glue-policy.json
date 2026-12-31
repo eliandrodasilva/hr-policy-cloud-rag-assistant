@@ -1,0 +1,58 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadRawAndScripts",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::air-fellowship-d1-eliandro/raw/*",
+        "arn:aws:s3:::air-fellowship-d1-eliandro/refined/scripts/*"
+      ]
+    },
+    {
+      "Sid": "ReadWriteTrustedZone",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::air-fellowship-d1-eliandro/trusted/*"
+    },
+    {
+      "Sid": "ListBucketScopedPrefixes",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": "arn:aws:s3:::air-fellowship-d1-eliandro",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "raw",
+            "raw/*",
+            "trusted",
+            "trusted/*",
+            "refined/scripts",
+            "refined/scripts/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "GlueCloudWatchLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-1:<ID_DA_MINHA_CONTA>:log-group:/aws-glue/python-jobs/*"
+      ]
+    }
+  ]
+}

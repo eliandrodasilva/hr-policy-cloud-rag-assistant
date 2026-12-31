@@ -1,0 +1,54 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadRawZoneObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject"
+      ],
+      "Resource": "arn:aws:s3:::air-fellowship-d1-eliandro/raw/*"
+    },
+    {
+      "Sid": "ManageIdempotencyManifest",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::air-fellowship-d1-eliandro/refined/ingestao/*"
+    },
+    {
+      "Sid": "ListIdempotencyPrefixOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": "arn:aws:s3:::air-fellowship-d1-eliandro",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "refined/ingestao/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "WriteLambdaCloudWatchLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup"
+      ],
+      "Resource": "arn:aws:logs:us-east-1:<ID_DA_MINHA_CONTA>:log-group:/aws/lambda/horizonte-ingestao-raw"
+    },
+    {
+      "Sid": "WriteLambdaLogStreamsAndEvents",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:us-east-1:<ID_DA_MINHA_CONTA>:log-group:/aws/lambda/horizonte-ingestao-raw:*"
+    }
+  ]
+}

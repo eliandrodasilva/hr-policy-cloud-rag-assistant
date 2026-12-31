@@ -1,13 +1,13 @@
-# Reflexão por Escrito — Desafio 1
+# Reflexão — Desafio 1: Do Dado ao Assistente na Nuvem
 
 ## 1. Qual decisão técnica você mudaria se fizesse o desafio de novo? Por quê?
 
-*A preencher ao final do desafio.*
+Se fizesse o desafio novamente, eu mudaria duas decisões ligadas ao contrato de dado. A primeira seria tipar explicitamente a coluna `vigencia_inicio` como tipo `date` já no script de ETL (`src/etl_trusted.py`) antes de gravar o Parquet da tabela `documentos`, em vez de ler todas as colunas do `metadados.csv` como `string`. Embora ler tudo como texto tenha evitado coerções indesejadas em `versao` (`2.0`), isso fez o Glue Data Catalog registrar `vigencia_inicio` como `varchar`, exigindo a detecção e o tratamento posterior via `TRY_CAST(vigencia_inicio AS DATE)` na Parte 3.
 
-## 2. Em qual pergunta de `perguntas_gabarito.csv` a resposta gerada foi pior que a extrativa? O que explica a diferença?
+## 2. Em qual pergunta de perguntas_gabarito.csv a resposta gerada foi pior que a extrativa? O que explica a diferença?
 
-*A preencher após a Parte 4.*
+A resposta gerada foi pior do que a extrativa principalmente na pergunta **P02** (*"Quantos dias por semana posso trabalhar de forma remota?"*) e, de forma semelhante, na **P07** (*"Em quantos dias devo devolver o notebook após o desligamento?"*). Na **P02**, a versão extrativa retornou integralmente o trecho da `POL-005`: *"O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira."* Já a versão gerada pelo `amazon.nova-micro-v1:0` respondeu apenas *"O colaborador pode trabalhar de forma remota em até 3 dias por semana."*, omitindo a obrigatoriedade de presença às terças e quintas-feiras — uma regra prática essencial para evitar descumprimento da política. Na **P07**, ocorreu o mesmo padrão: a versão gerada citou o prazo de 5 dias úteis para o notebook, mas omitiu os demais itens obrigatórios (monitor, cadeira e crachá) e o agendamento com o time de TI. O que explica essa diferença é a combinação entre a instrução de ser "clara e objetiva" no prompt e o parâmetro `temperature = 0.0`: o modelo priorizou responder estritamente ao núcleo literal da pergunta, comprimindo o parágrafo e descartando frases adjacentes que, na versão extrativa, chegavam intactas ao colaborador.
 
 ## 3. Qual permissão você removeu ou reduziu durante o desafio? O que mudou?
 
-*A preencher conforme os ajustes de IAM.*
+Durante a Parte 5, após concluir a catalogação das tabelas `documentos` e `chunks` e remover o AWS Glue Crawler (`horizonte-trusted-crawler`), reduzi a política IAM `horizonte-glue-policy` (publicando a versão `v2` em `infra/iam-glue-policy.json` via `src/limpeza_parte5.py`). Especificamente, removi integralmente o bloco `GlueCatalogScopedDatabase` — que concedia ações `glue:GetDatabase`, `glue:CreateTable`, `glue:UpdateTable` e operações de partição sobre o catálogo `horizonte_tech_db` — além da permissão de gravação de logs em `/aws-glue/crawlers*`. O que mudou na prática foi uma redução direta da superfície de risco da conta: a role `horizonte-glue-role` perdeu qualquer capacidade de alterar metadados ou tabelas no Glue Data Catalog, mantendo apenas leitura em `raw/*` e `refined/scripts/*`, escrita em `trusted/*` e logs em `/aws-glue/python-jobs/*`. Como o job `horizonte-etl-trusted` grava os Parquets diretamente no S3 (onde as partições `status=vigente` e `status=revogada` já estão catalogadas), o pipeline de ETL continuou 100% funcional para eventuais novas políticas, agora operando com um conjunto ainda mais estrito de permissões.
