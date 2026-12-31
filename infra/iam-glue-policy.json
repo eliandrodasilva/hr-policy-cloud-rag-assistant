@@ -43,27 +43,6 @@
       }
     },
     {
-      "Sid": "GlueCatalogScopedDatabase",
-      "Effect": "Allow",
-      "Action": [
-        "glue:GetDatabase",
-        "glue:GetTable",
-        "glue:GetTables",
-        "glue:CreateTable",
-        "glue:UpdateTable",
-        "glue:GetPartition",
-        "glue:GetPartitions",
-        "glue:BatchGetPartition",
-        "glue:BatchCreatePartition",
-        "glue:UpdatePartition"
-      ],
-      "Resource": [
-        "arn:aws:glue:us-east-1:<ID_DA_MINHA_CONTA>:catalog",
-        "arn:aws:glue:us-east-1:<ID_DA_MINHA_CONTA>:database/horizonte_tech_db",
-        "arn:aws:glue:us-east-1:<ID_DA_MINHA_CONTA>:table/horizonte_tech_db/*"
-      ]
-    },
-    {
       "Sid": "GlueCloudWatchLogs",
       "Effect": "Allow",
       "Action": [
@@ -72,8 +51,7 @@
         "logs:PutLogEvents"
       ],
       "Resource": [
-        "arn:aws:logs:us-east-1:<ID_DA_MINHA_CONTA>:log-group:/aws-glue/python-jobs/*",
-        "arn:aws:logs:us-east-1:<ID_DA_MINHA_CONTA>:log-group:/aws-glue/crawlers*"
+        "arn:aws:logs:us-east-1:<ID_DA_MINHA_CONTA>:log-group:/aws-glue/python-jobs/*"
       ]
     }
   ]

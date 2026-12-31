@@ -500,7 +500,54 @@ STATUS: nao_encontrado
 
 ## Parte 5: Custo e operação
 
-(pendente)
+### Estimativa de Custo Mensal (AWS Pricing Calculator — `us-east-1`, sem Free Tier)
+
+**Valor total estimado:** **USD 0.24 / mês** (**USD 2.88 / ano**, USD 0.00 upfront), considerando cenário hipotético é claro (~100 colaboradores consultando políticas internas)
+
+| Serviço | Premissas adotadas | Custo mensal estimado (USD) |
+| :--- | :--- | :---: |
+| Amazon S3 (Standard) | `1 GB` armazenado (`raw/`, `trusted/`, `refined/`), `1.000` requisições PUT/POST/LIST e `5.000` requisições GET por mês | 0.03 |
+| AWS Lambda (x86) | `100` invocações/mês, `128 MB` de memória, duração média de `200 ms` (`$0.00006`) | 0.00 |
+| AWS Glue (Python Shell + Crawler) | ETL Python Shell `0.0625 DPU` (`10 min/mês` = `$0.0047`) + Crawler sob demanda `2 DPU` (`1` execução/mês, mínimo faturável de `10 min` = `$0.1496`) | 0.15 |
+| Amazon Athena | `100` consultas/mês com mínimo faturável de `10 MB` por consulta (~`1 GB` varrido/mês = `$0.0048`) | 0.00 |
+| Amazon Bedrock (`amazon.nova-micro-v1:0`) | On-Demand em `us-east-1`: ~`160.200` tokens de entrada e ~`30.600` tokens de saída/mês (equivalente a ~`1.000` perguntas com a média medida na Parte 4 = `$0.0099`) | 0.01 |
+| Amazon CloudWatch Logs | `0.1 GB` de logs padrão ingeridos/mês + retenção de 1 mês (`$0.0505`) | 0.05 |
+| **Total mensal estimado** | | **0.24** |
+
+- **Observação de custo real no Billing (Cost summary):** durante o desenvolvimento e testes completos das Partes 0 a 4 + Stretch, o gasto acumulado registrado na conta foi de **USD 0.41** (`Month-to-date cost`), bem abaixo do limite de USD 5.00/mês do desafio e da trava de USD 10.00/mês da conta.
+- **Principal driver de custo identificado:** o **AWS Glue Crawler** aplica cobrança mínima de 10 minutos por execução (`2 DPU x 10 min`), respondendo por 62,5% da estimativa mensal (`$0.15` de `$0.24`), o que confirma a importância de executá-lo apenas sob demanda quando o schema mudar.
+
+### Localização dos Logs de Cada Componente
+
+| Componente | Onde ficam os logs / registros | O que é registrado |
+| :--- | :--- | :--- |
+| AWS Lambda (`horizonte-ingestao-raw`) | Amazon CloudWatch Logs — Log Group `/aws/lambda/horizonte-ingestao-raw` | Metadados dos arquivos ingeridos (`raw/`), status de idempotência (`registrado` / `ignorado_idempotente`), duração e memória |
+| AWS Glue Python Shell (`horizonte-etl-trusted`) | Amazon CloudWatch Logs — Log Groups `/aws-glue/python-jobs/output` e `/aws-glue/python-jobs/error` | Resumo JSON de registros gravados em `trusted/` (12 documentos, 46 chunks particionados) e eventuais erros de execução |
+| AWS Glue Crawler (`horizonte-trusted-crawler`) | Amazon CloudWatch Logs — Log Group `/aws-glue/crawlers` | Registro de varredura de `trusted/`, criação/atualização de tabelas e partições no Glue Data Catalog |
+| Amazon Athena (`horizonte_tech_db`) | Histórico de consultas no Console Athena (*Recent queries*) + resultados em `s3://air-fellowship-d1-eliandro/refined/athena-results/` | Texto SQL, tempo de execução, status, resultados em CSV e volume de dados varridos (*Data scanned*) |
+| Assistente Python + Amazon Bedrock (`amazon.nova-micro-v1:0` + Guardrail) | Saída estruturada local (`src/assistente.py` e `src/teste_guardrail.py`); opcionalmente habilitável via *Model Invocation Logging* no Amazon Bedrock (CloudWatch/S3) | Pergunta, fonte, score, status, latência (ms), tokens de entrada/saída, custo estimado e `trace` do Guardrail |
+
+### Inventário de Recursos Removidos e Mantidos (Limpeza Executada via `src/limpeza_parte5.py`)
+
+#### Recursos Removidos / Reduzidos (não precisavam continuar ativos)
+
+| Recurso | Ação executada | Resultado registrado | Justificativa |
+| :--- | :--- | :--- | :--- |
+| AWS Glue Crawler `horizonte-trusted-crawler` | Excluído | `removido` | Schema e partições (`vigente`/`revogada`) já catalogados; elimina risco de cobrança mínima de 10 min (~$0.15/run) |
+| Política IAM `horizonte-glue-policy` | Reduzida para versão `v2` | `reduzida` (removidos `glue:*` e `/aws-glue/crawlers*`) | Sem o Crawler, a role do ETL só precisa acessar S3 e `/aws-glue/python-jobs/*` (menor privilégio) |
+| Resultados temporários do Athena (`s3://air-fellowship-d1-eliandro/refined/athena-results/`) | Limpeza de objetos | `28` objetos removidos (`limpo`) | Evidências das queries já registradas em `saidas.md` |
+| CloudWatch Log Group `/aws-glue/crawlers` | Excluído | `removido` | Logs históricos do Crawler já validados |
+| CloudWatch Log Group `/aws-glue/python-jobs/output` | Excluído | `removido` | Logs históricos do ETL já validados (`/aws-glue/python-jobs/error` não existia pois não houve erros) |
+
+#### Recursos Mantidos Ativos (núcleo serverless funcional — custo parado ~USD 0.00/mês)
+
+| Recurso | Motivo de permanência | Custo parado estimado |
+| :--- | :--- | :--- |
+| Bucket S3 `air-fellowship-d1-eliandro` (`raw/`, `trusted/`, `refined/ingestao/`, `refined/scripts/`) | Mantém o Data Lake (< 35 KB) e permite executar `src/assistente.py` e novas cargas | < USD 0.00001/mês |
+| AWS Lambda `horizonte-ingestao-raw` + gatilho S3 (`raw/`) + `horizonte-lambda-ingestao-role/policy` | Mantém ingestão orientada a eventos pronta para novas políticas ou revogações | USD 0.00 (cobra apenas por invocação) |
+| AWS Glue ETL Job `horizonte-etl-trusted` (0.0625 DPU, sem agendamento) + `horizonte-glue-role/policy` (`v2`) | Permite reprocessar `raw` -> `trusted` sob demanda caso novas políticas cheguem | USD 0.00 (sem agendamento, cobra apenas se executado) |
+| AWS Glue Data Catalog `horizonte_tech_db` (`documentos` e `chunks`) | Mantém as tabelas consultáveis no Athena | USD 0.00 (gratuito até 1 milhão de objetos) |
+| Amazon Bedrock Guardrail `horizonte-politicas-guardrail` (`1bzbpp4kir8h`) | Mantém camada de defesa em profundidade para bloqueio de temas fora de escopo | USD 0.00 (cobra apenas quando invocado) |
 
 ## Stretch (opcional): Guardrail no Amazon Bedrock
 
